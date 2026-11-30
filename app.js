@@ -111,6 +111,7 @@ async function carregarTudo() {
     ]);
     const itensLic = await lerTudo("licenca_itens", "*").catch(e => { console.warn("licenca_itens", e); return []; });
     const ativs = await lerTudo("atividades", "*").catch(e => { console.warn("atividades (rode 08_atividades.sql)", e); return null; });
+    const equivs = await lerTudo("produto_equivalencias", "*").catch(e => { console.warn("produto_equivalencias (rode 10_equivalencias.sql)", e); return null; });
     const c = {}; for (const r of cfg) if (r.chave !== "modelo_docx") c[r.chave] = r.valor;
     db.config = Object.assign({}, CONFIG_PADRAO, c.proposta_padrao || {});
     db.retroatividade = c.retroatividade || null;
@@ -119,7 +120,7 @@ async function carregarTudo() {
     db.produtos = prods.map(prodDeRow);
     const porId = new Map(db.produtos.map(p => [p.id, p]));
     for (const v of vinc.sort((a, b) => (a.ordem || 0) - (b.ordem || 0))) { const p = porId.get(v.produto_id); if (p) p.descritivos.push(v.descritivo_id); }
-    db.clientes = clis; db.contatos = cts; db.enderecos = ends; db.telefones = tels; db.licencas = lics; db.licenca_itens = itensLic; db.atividades = ativs;
+    db.clientes = clis; db.contatos = cts; db.enderecos = ends; db.telefones = tels; db.licencas = lics; db.licenca_itens = itensLic; db.atividades = ativs; montarEquivalencias(equivs);
     db.propostas = props.reverse();
     const mod = cfg.find(r => r.chave === "modelo_docx");
     db.modeloInfo = mod ? { nome: (mod.valor && mod.valor.nome) || "modelo.docx", em: mod.atualizado_em } : null;
@@ -183,7 +184,33 @@ const ehItemLicenca = i => i.status ? i.status === "Válido" : !/manuten|atualiz
 function itensLicencaDe(licId) { const its = itensDe(licId); const v = its.filter(ehItemLicenca); return v.length ? v : its; }
 const PARADAS = new Set(["solidworks", "network", "local", "plc", "alc", "year", "years", "renewal", "subscription", "services", "service", "for", "initial", "month", "months", "the", "de", "e", "-", "+"]);
 const tokensProd = t => norm(t).replace(/…/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w && !PARADAS.has(w) && !/^(19|20)\d\d$/.test(w) && !/^\d+$/.test(w));
-function sugerirRenovacao(item, lic) {
+/* ---- tabela de equivalências (10_equivalencias.sql): produto antigo do CRM -> renovação atual ---- */
+function montarEquivalencias(linhas) {
+  db.equiv = new Map(); db.equivOk = !!linhas;
+  for (const r of linhas || []) {
+    // coluna do produto antigo: a primeira coluna "código" que não seja de renovação
+    const chave = Object.keys(r).find(k => /codigo/i.test(k) && !/renova|mensal|anual/i.test(k));
+    const cod = chave != null ? +r[chave] : NaN;
+    if (Number.isFinite(cod)) db.equiv.set(cod, r);
+  }
+}
+const prodPorCodigo = cod => cod == null || cod === "" ? null : db.produtos.find(p => p.codigo && +p.codigo === +cod) || null;
+function equivalenciaDe(item) {
+  if (!db.equiv || !db.equiv.size) return null;
+  const cod = item.produto_codigo_crm ?? (db.produtos.find(p => p.id === item.produto_id) || {}).codigo;
+  return cod != null && cod !== "" ? db.equiv.get(+cod) || null : null;
+}
+function sugestaoRenovacao(item, lic) {
+  const eq = equivalenciaDe(item);
+  if (eq) {
+    const anual = prodPorCodigo(eq.renovacao_anual_codigo), mensal = prodPorCodigo(eq.renovacao_mensal_codigo);
+    if (anual) return { p: anual, mensal, origem: eq.confirmado ? "equivalência confirmada" : "tabela de equivalências" };
+  }
+  const p = sugerirRenovacaoPorNome(item, lic);
+  return p ? { p, mensal: null, origem: item.produto_id && renovacaoDe(item.produto_id) ? "mesma família do catálogo" : "semelhança de nome" } : null;
+}
+function sugerirRenovacao(item, lic) { const r = sugestaoRenovacao(item, lic); return r ? r.p : null; }
+function sugerirRenovacaoPorNome(item, lic) {
   if (item.produto_id) { const r = renovacaoDe(item.produto_id); if (r) return r; }
   const txt = norm(item.produto_texto || "");
   const rede = /network|rede/.test(txt) || (lic && lic.tipo_licenca === "Em rede");
@@ -899,7 +926,7 @@ function propostaDeLicenca(l, lista) {
   const linhaTexto = (txt, qtd, lic) => t.itens.push({ qtd, prodId: null, nome: "Renovação - " + txt + (lic.numero_serie ? " (S/N " + lic.numero_serie + ")" : ""), valor: 0, cortesia: false });
   lista.forEach((lic, k) => {
     const its = itensLicencaDe(lic.id);
-    if (its.length) for (const it of its) { const ren = sugerirRenovacao(it, lic); if (ren) { addProduto(t, ren, it.quantidade || 1); if (!it.produto_id || !renovacaoDe(it.produto_id)) sugeridos++; } else { semProduto++; linhaTexto(it.produto_texto || (db.produtos.find(p => p.id === it.produto_id) || {}).nome || "item", it.quantidade || 1, lic); } }
+    if (its.length) for (const it of its) { const sg = sugestaoRenovacao(it, lic), ren = sg && sg.p; if (ren) { addProduto(t, ren, it.quantidade || 1); if (sg.origem === "semelhança de nome") sugeridos++; } else { semProduto++; linhaTexto(it.produto_texto || (db.produtos.find(p => p.id === it.produto_id) || {}).nome || "item", it.quantidade || 1, lic); } }
     else { const ren = renovacaoDe(lic.produto_id); if (ren) addProduto(t, ren, lic.quantidade || 1); else { semProduto++; linhaTexto(lic.produto_texto || "licença " + (lic.tipo_licenca || ""), lic.quantidade || 1, lic); } }
     const s = sits[k];
     if (s.cod === "vencida") { retro++; t.itens.push({ qtd: s.meses, prodId: null, nome: `Taxa de retroatividade${lic.numero_serie ? " S/N " + lic.numero_serie : ""} - ${s.meses} ${s.meses > 1 ? "meses" : "mês"} vencido(s) desde ${dataBR(lic.validade)}`, valor: 0, cortesia: false }); }
@@ -1126,10 +1153,10 @@ function htmlItens(licId) {
     <div class="linha" style="justify-content:flex-end"><button class="btn peq" data-it="cancelar">Cancelar</button><button class="btn peq pri" data-it="salvar" data-item="${it.id || ""}">Salvar item</button></div>`;
   const linha = it => {
     if (itemEditando === it.id) return form(it);
-    const ehLic = ehItemLicenca(it), sug = ehLic ? sugerirRenovacao(it, lic) : null;
+    const ehLic = ehItemLicenca(it), sg = ehLic ? sugestaoRenovacao(it, lic) : null, sug = sg && sg.p;
     return `<div class="sub-item"${ehLic ? "" : ' style="opacity:.7"'}><div class="t">${badgeItem(it.status)} <b>${esc(it.quantidade)}x</b> ${esc(it.produto_texto || (db.produtos.find(p => p.id === it.produto_id) || {}).nome || "?")}
       <div class="dica" style="margin:0">${esc([it.subgrupo, it.produto_codigo_crm && "cód. " + it.produto_codigo_crm, it.validade && "validade " + dataBR(it.validade)].filter(Boolean).join(" · "))}${it.produto_id ? "" : ' · <span style="color:#9a6700">produto antigo, fora do catálogo</span>'}</div>
-      ${ehLic ? `<div class="dica" style="margin:0">Renovação sugerida: ${sug ? `<b>${esc(sug.nome)}</b> — ${fmtBRL(sug.valor)}` : '<span style="color:#b42318">não encontrada — edite e ligue a um produto do catálogo</span>'}</div>` : ""}</div>
+      ${ehLic ? `<div class="dica" style="margin:0">Renovação sugerida: ${sug ? `<b>${esc(sug.nome)}</b> — ${fmtBRL(sug.valor)} <span class="pill" style="${/equival/.test(sg.origem) ? "background:#e6f4ea;color:#1e7b46" : "background:#fff6dd;color:#9a6700"}">${esc(sg.origem)}</span>${sg.mensal ? `<br>Mensal (MLC): ${esc(sg.mensal.nome)} — ${fmtBRL(sg.mensal.valor)}` : ""}` : '<span style="color:#b42318">não encontrada — edite e ligue a um produto do catálogo</span>'}</div>` : ""}</div>
       <button class="btn peq" data-it="editar" data-item="${it.id}">Editar</button><button class="btn peq perigo" data-it="excluir" data-item="${it.id}">✕</button></div>`;
   };
   return `<div style="font-weight:600;font-size:12px;color:var(--azul-esc);margin-bottom:4px">Composição do número de série <span class="dica" style="font-weight:400">— ${badgeItem("Válido")} licenças (entram na renovação) · ${badgeItem("Atualizado")} contrato vigente · ${badgeItem("Provisório")} histórico</span></div>`
