@@ -9,7 +9,7 @@
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone.svg">
 <title>Propostas SKA</title>
-<link rel="stylesheet" href="estilo.css?v=202612010353">
+<link rel="stylesheet" href="estilo.css?v=202612010903">
 </head>
 <body>
 
@@ -200,6 +200,7 @@
       <select id="fcNivel"><option value="">Nível: todos</option></select>
       <select id="fcComercial"><option value="">Comercial: todos</option><option>Cliente SKA</option><option>Migrou para concorrente</option><option>Cliente de concorrente</option><option value="reverter">Para reverter (todos acima + monitorados)</option></select>
       <button class="btn" id="btnReceitaLote">Atualizar pela Receita</button>
+      <button class="btn" id="btnConsultaLc" title="E-mail de consulta LC para a Dassault pelo CNPJ">Consulta LC (3DS)</button>
       <button class="btn pri" id="btnNovoCli">+ Novo cliente</button>
     </div>
     <div class="dica" id="contCli" style="margin:-4px 0 8px"></div>
@@ -281,6 +282,39 @@
     <div class="dica">As alterações são gravadas no banco automaticamente.</div>
   </div>
   <div class="card">
+    <h2>E-mails de Consulta LC (Dassault)</h2>
+    <div class="dica" style="margin:-6px 0 10px">Campos: <code>{razao_social}</code> <code>{cnpj}</code> <code>{cidade}</code> <code>{uf}</code> <code>{base}</code> <code>{negociacao}</code> <code>{obs}</code>. Texto entre <code>**</code> sai em negrito no "colar formatado". Separe destinatários com ponto e vírgula.</div>
+    <div class="grid g3">
+      <div><label>Para</label><input id="lcCfgPara"></div>
+      <div><label>Cc</label><input id="lcCfgCc"></div>
+      <div><label>Base</label><input id="lcCfgBase"></div>
+    </div>
+    <div class="grid g2" style="margin-top:12px">
+      <div><b>Novas licenças (New Booking)</b>
+        <label>Assunto</label><input id="lcCfg-novas-assunto">
+        <label>Corpo</label><textarea id="lcCfg-novas-corpo" rows="11"></textarea>
+        <label>Opções de negociação (uma por linha)</label><textarea id="lcCfg-novas-neg" rows="4"></textarea>
+        <label class="chk"><input type="checkbox" id="lcCfg-novas-prio"> Lembrar de marcar Alta prioridade</label></div>
+      <div><b>Renovação (Renewal)</b>
+        <label>Assunto</label><input id="lcCfg-renovacao-assunto">
+        <label>Corpo</label><textarea id="lcCfg-renovacao-corpo" rows="11"></textarea>
+        <label>Opções de negociação (uma por linha)</label><textarea id="lcCfg-renovacao-neg" rows="4"></textarea>
+        <label class="chk"><input type="checkbox" id="lcCfg-renovacao-prio"> Lembrar de marcar Alta prioridade</label></div>
+    </div>
+    <div class="linha" style="margin-top:10px"><button class="btn pri" id="lcCfgSalvar">Salvar modelos</button><button class="btn" id="lcCfgPadrao">Voltar ao padrão</button></div>
+  </div>
+  <div class="card">
+    <h2>E-mail de Consulta Serasa (financeiro)</h2>
+    <div class="dica" style="margin:-6px 0 10px">Campos: <code>{saudacao}</code> (Bom dia/Boa tarde) <code>{razao_social}</code> <code>{cnpj}</code> <code>{cidade}</code> <code>{uf}</code> <code>{base}</code> <code>{negociacao}</code> e <code>{tabelas}</code> (as tabelas de investimento da proposta, numa linha sozinha).</div>
+    <div class="grid g2">
+      <div><label>Para (e-mail da Aline)</label><input id="seCfgPara" inputmode="email"></div>
+      <div><label>Cc</label><input id="seCfgCc"></div>
+      <div class="span2"><label>Assunto</label><input id="seCfgAssunto"></div>
+      <div class="span2"><label>Corpo</label><textarea id="seCfgCorpo" rows="10"></textarea></div>
+    </div>
+    <div class="linha" style="margin-top:10px"><button class="btn pri" id="seCfgSalvar">Salvar modelo</button><button class="btn" id="seCfgPadrao">Voltar ao padrão</button></div>
+  </div>
+  <div class="card">
     <h2>Dados</h2>
     <div class="linha">
       <button class="btn" id="btnRecarregar">Recarregar dados do banco</button>
@@ -296,6 +330,8 @@
   <span class="resumo" id="resumo"></span>
   <button class="btn perigo" id="btnExcluirProp" style="display:none" title="Excluir esta proposta do banco">Excluir</button>
   <button class="btn" id="btnNovaProp">Limpar / nova</button>
+  <button class="btn" id="btnLcProp" title="E-mail de consulta LC para a 3DS com os dados deste cliente">Consulta LC</button>
+  <button class="btn" id="btnSerasaProp" title="E-mail interno para a Aline (financeiro) com a simulação de valores desta proposta">Consulta Serasa</button>
   <button class="btn" id="btnSalvarProp">Salvar proposta</button>
   <button class="btn pri grande" id="btnGerar">Gerar proposta (.docx)</button>
 </div>
@@ -315,7 +351,7 @@
 <script src="libs/supabase.js"></script>
 <script src="libs/pizzip.min.js"></script>
 <script src="libs/docxtemplater.js"></script>
-<script src="config.js?v=202612010353"></script>
-<script src="app.js?v=202612010353"></script>
+<script src="config.js?v=202612010903"></script>
+<script src="app.js?v=202612010903"></script>
 </body>
 </html>
