@@ -257,12 +257,9 @@ function situacaoLicenca(l) {
   const meses = mesesVencidos(l.validade);
   return { cod: "vencida", txt: `Vencida há ${meses} ${meses > 1 ? "meses" : "mês"}`, cls: "b-vermelho", dias, meses };
 }
-function mesesVencidos(validade) { // igual à view vw_licencas_situacao: meses completos + 1 se sobrar algum dia
-  const v = new Date(validade + "T12:00:00"), h = new Date(hojeISO() + "T12:00:00");
-  let m = (h.getFullYear() - v.getFullYear()) * 12 + (h.getMonth() - v.getMonth());
-  if (h.getDate() < v.getDate()) m--;
-  const ref = new Date(v); ref.setMonth(ref.getMonth() + m);
-  return m + (h > ref ? 1 : 0);
+function mesesVencidos(validade) { // regra SKA (01/12/2026): meses do calendário, contando o mês do vencimento E o mês atual (sempre cheios)
+  const [va, vm] = String(validade).slice(0, 7).split("-").map(Number), [ha, hm] = hojeISO().slice(0, 7).split("-").map(Number);
+  return Math.max(1, (ha - va) * 12 + (hm - vm) + 1);
 }
 
 /* ============================ proposta atual ============================ */
