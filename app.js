@@ -915,6 +915,23 @@ function renovacaoDe(produtoId) {
   return db.produtos.find(p => p.ativo && p.familia === base.familia && p.tipo === "Renovação de subscription (ALC)" && (+p.anos || 1) === 1)
     || db.produtos.find(p => p.ativo && p.familia === base.familia && /Renovação/.test(p.tipo)) || null;
 }
+// mesma renovação com outro prazo: "… ALC 1 Year Renewal …" -> "… ALC 5 Years Renewal …" (nome igual tirando o prazo)
+const chavePrazo = n => norm(n).replace(/\b\d+\s*(years?|anos?)\b/g, " ").replace(/\b(subs\.?|subscription)(?=\s|$)/g, " ").replace(/[-–.]/g, " ").replace(/\s+/g, " ").trim();
+function renovacaoComPrazo(p, anos) {
+  if (!p) return null; const k = chavePrazo(p.nome);
+  return db.produtos.find(x => x.ativo && x.id !== p.id && +x.anos === anos && (/Renovação/.test(x.tipo || "") || /renewal/i.test(x.nome)) && chavePrazo(x.nome) === k) || null;
+}
+function opcaoAnos(t, anos) {
+  const nt = novaTabela(); let pri = null, faltou = 0;
+  for (const it of t.itens) {
+    const p = it.prodId && db.produtos.find(x => x.id === it.prodId), eq = p && renovacaoComPrazo(p, anos);
+    if (eq) { pri = pri || eq; nt.itens.push({ qtd: it.qtd, prodId: eq.id, nome: eq.nome, valor: eq.valor, cortesia: !!eq.cortesia }); }
+    else { if (!/^Taxa de retroatividade/.test(it.nome)) faltou++; nt.itens.push({ ...it }); }
+  }
+  if (!pri) return null;
+  nt.titulo = pri.grupo || tituloPadraoTabela(pri) || `Software - Renovação de Subscription (${anos} anos)`;
+  return { tabela: nt, faltou };
+}
 function propostaDeLicenca(l, lista) {
   const c = cliPorId(l.cliente_id); if (!c) return toast("Esta licença não está ligada a um cliente cadastrado.", true);
   lista = lista && lista.length ? lista : [l];
@@ -938,8 +955,10 @@ function propostaDeLicenca(l, lista) {
       t.itens.push({ qtd: s.meses, prodId: null, nome: `Taxa de retroatividade${lic.numero_serie ? " S/N " + lic.numero_serie : ""} - ${s.meses} ${s.meses > 1 ? "meses" : "mês"} vencido(s) desde ${dataBR(lic.validade)} (renovação anual ÷ 12 por mês)`, valor: mensal, cortesia: false });
     }
   });
+  // Opção 2: o mesmo contrato renovado por 5 anos (como o Target oferece), se o catálogo tiver o equivalente
+  const op5 = opcaoAnos(t, 5); if (op5) cur.tabelas.push(op5.tabela);
   mudou("tab"); salvarRascunho(); irAba("proposta"); renderProposta();
-  toast(`Proposta com ${lista.length} número(s) de série criada.` + (sugeridos ? ` ${sugeridos} renovação(ões) sugerida(s) a partir de produto antigo — confira.` : "") + (semProduto ? ` ${semProduto} sem renovação encontrada: ajuste o texto e o valor.` : "") + (retroIncompleta ? ` Retroatividade: ${retroIncompleta} nº de série com renovação não encontrada — o valor mensal ficou incompleto, confira.` : retro ? " Retroatividade calculada (renovação anual ÷ 12 × meses vencidos)." : ""));
+  toast(`Proposta com ${lista.length} número(s) de série criada` + (op5 ? ` — Opção 1: 1 ano · Opção 2: 5 anos${op5.faltou ? ` (${op5.faltou} item(ns) sem versão de 5 anos: confira)` : ""}.` : ".") + (sugeridos ? ` ${sugeridos} renovação(ões) sugerida(s) a partir de produto antigo — confira.` : "") + (semProduto ? ` ${semProduto} sem renovação encontrada: ajuste o texto e o valor.` : "") + (retroIncompleta ? ` Retroatividade: ${retroIncompleta} nº de série com renovação não encontrada — o valor mensal ficou incompleto, confira.` : retro ? " Retroatividade calculada (renovação anual ÷ 12 × meses vencidos)." : ""));
 }
 function ligarRenovacoes() {
   for (const id of ["#frSit", "#frStatus", "#frTipo"]) $(id).addEventListener("change", renderRenovacoes); $("#frBusca").addEventListener("input", renderRenovacoes);
