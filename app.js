@@ -86,7 +86,7 @@ async function tentar(f) { try { return await f(); } catch (e) { toast(e.message
 /* ---------- produtos: banco <-> app ---------- */
 function prodDeRow(r) {
   return {
-    id: r.id, codigo: r.codigo_crm != null ? String(r.codigo_crm) : "", nome: r.descricao || "", valor: +r.valor || 0,
+    id: r.id, codigo: r.codigo_crm != null ? String(r.codigo_crm) : "", nome: r.descricao || "", nomeCrm: r.descricao_crm || "", valor: +r.valor || 0,
     negocio: r.negocio || "", linha: r.grupo || "", subgrupo: r.subgrupo || "", tipo: r.tipo_gerador || "",
     anos: r.anos != null ? String(r.anos) : "", meses: r.meses != null ? String(r.meses) : "", licenca: r.local_network || "",
     grupo: r.titulo_tabela || "", cortesia: !!r.cortesia_padrao, familia: r.familia || "", base: r.produto_base || "", conferir: r.conferir || "",
@@ -917,9 +917,11 @@ function renovacaoDe(produtoId) {
 }
 // mesma renovação com outro prazo: "… ALC 1 Year Renewal …" -> "… ALC 5 Years Renewal …" (nome igual tirando o prazo)
 const chavePrazo = n => norm(n).replace(/\b\d+\s*(years?|anos?)\b/g, " ").replace(/\b(subs\.?|subscription)(?=\s|$)/g, " ").replace(/[-–.]/g, " ").replace(/\s+/g, " ").trim();
+const anosDoProduto = x => +x.anos || +((String(x.nomeCrm || "") + " " + x.nome).match(/\b(\d+)\s*(years?|anos?)\b/i) || [])[1] || 0;
+const chavesPrazo = x => [x.nome, x.nomeCrm].filter(Boolean).map(chavePrazo);
 function renovacaoComPrazo(p, anos) {
-  if (!p) return null; const k = chavePrazo(p.nome);
-  return db.produtos.find(x => x.ativo && x.id !== p.id && +x.anos === anos && (/Renovação/.test(x.tipo || "") || /renewal/i.test(x.nome)) && chavePrazo(x.nome) === k) || null;
+  if (!p) return null; const ks = new Set(chavesPrazo(p));
+  return db.produtos.find(x => x.ativo && x.id !== p.id && anosDoProduto(x) === anos && (/Renovação/.test(x.tipo || "") || /renewal|renova/i.test(x.nome + " " + (x.nomeCrm || ""))) && chavesPrazo(x).some(k => ks.has(k))) || null;
 }
 function opcaoAnos(t, anos) {
   const nt = novaTabela(); let pri = null, faltou = 0;
@@ -929,7 +931,7 @@ function opcaoAnos(t, anos) {
     else { if (!/^Taxa de retroatividade/.test(it.nome)) faltou++; nt.itens.push({ ...it }); }
   }
   if (!pri) return null;
-  nt.titulo = pri.grupo || tituloPadraoTabela(pri) || `Software - Renovação de Subscription (${anos} anos)`;
+  nt.titulo = pri.grupo || tituloPadraoTabela({ ...pri, anos: String(anos), tipo: pri.tipo || "Renovação de subscription (ALC)" }) || `Software - Renovação de Subscription (${anos} anos)`;
   return { tabela: nt, faltou };
 }
 function propostaDeLicenca(l, lista) {
