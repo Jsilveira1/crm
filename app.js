@@ -924,17 +924,24 @@ function propostaDeLicenca(l, lista) {
   const sits = lista.map(situacaoLicenca);
   cur.origem = sits.some(s => s.cod === "vencida") ? "Vencida" : "Renovação";
   cur.tituloManual = true; cur.tituloCapa = `Renovação de subscription da empresa ${cur.cliente.empresa}`;
-  const t = cur.tabelas[0]; let semProduto = 0, retro = 0, sugeridos = 0;
+  const t = cur.tabelas[0]; let semProduto = 0, retro = 0, retroIncompleta = 0, sugeridos = 0;
   const linhaTexto = (txt, qtd, lic) => t.itens.push({ qtd, prodId: null, nome: "Renovação - " + txt + (lic.numero_serie ? " (S/N " + lic.numero_serie + ")" : ""), valor: 0, cortesia: false });
   lista.forEach((lic, k) => {
+    // retroatividade = (soma das renovações anuais deste nº de série) / 12 x meses vencidos
+    let anual = 0, faltou = false;
+    const addRen = (ren, q) => { addProduto(t, ren, q); anual += (+ren.valor || 0) * q; };
     const its = itensLicencaDe(lic.id);
-    if (its.length) for (const it of its) { const sg = sugestaoRenovacao(it, lic), ren = sg && sg.p ? sg.p : null; if (ren) { addProduto(t, ren, it.quantidade || 1); if (sg.origem === "semelhança de nome") sugeridos++; } else { semProduto++; linhaTexto(it.produto_texto || (db.produtos.find(p => p.id === it.produto_id) || {}).nome || "item", it.quantidade || 1, lic); } }
-    else { const ren = renovacaoDe(lic.produto_id); if (ren) addProduto(t, ren, lic.quantidade || 1); else { semProduto++; linhaTexto(lic.produto_texto || "licença " + (lic.tipo_licenca || ""), lic.quantidade || 1, lic); } }
+    if (its.length) for (const it of its) { const sg = sugestaoRenovacao(it, lic), ren = sg && sg.p ? sg.p : null; if (ren) { addRen(ren, it.quantidade || 1); if (sg.origem === "semelhança de nome") sugeridos++; } else { semProduto++; faltou = true; linhaTexto(it.produto_texto || (db.produtos.find(p => p.id === it.produto_id) || {}).nome || "item", it.quantidade || 1, lic); } }
+    else { const ren = renovacaoDe(lic.produto_id); if (ren) addRen(ren, lic.quantidade || 1); else { semProduto++; faltou = true; linhaTexto(lic.produto_texto || "licença " + (lic.tipo_licenca || ""), lic.quantidade || 1, lic); } }
     const s = sits[k];
-    if (s.cod === "vencida") { retro++; t.itens.push({ qtd: s.meses, prodId: null, nome: `Taxa de retroatividade${lic.numero_serie ? " S/N " + lic.numero_serie : ""} - ${s.meses} ${s.meses > 1 ? "meses" : "mês"} vencido(s) desde ${dataBR(lic.validade)}`, valor: 0, cortesia: false }); }
+    if (s.cod === "vencida") {
+      retro++; if (faltou || !anual) retroIncompleta++;
+      const mensal = Math.round(anual / 12 * 100) / 100;
+      t.itens.push({ qtd: s.meses, prodId: null, nome: `Taxa de retroatividade${lic.numero_serie ? " S/N " + lic.numero_serie : ""} - ${s.meses} ${s.meses > 1 ? "meses" : "mês"} vencido(s) desde ${dataBR(lic.validade)} (renovação anual ÷ 12 por mês)`, valor: mensal, cortesia: false });
+    }
   });
   mudou("tab"); salvarRascunho(); irAba("proposta"); renderProposta();
-  toast(`Proposta com ${lista.length} número(s) de série criada.` + (sugeridos ? ` ${sugeridos} renovação(ões) sugerida(s) a partir de produto antigo — confira.` : "") + (semProduto ? ` ${semProduto} sem renovação encontrada: ajuste o texto e o valor.` : "") + (retro ? " Preencha o valor da retroatividade." : ""));
+  toast(`Proposta com ${lista.length} número(s) de série criada.` + (sugeridos ? ` ${sugeridos} renovação(ões) sugerida(s) a partir de produto antigo — confira.` : "") + (semProduto ? ` ${semProduto} sem renovação encontrada: ajuste o texto e o valor.` : "") + (retroIncompleta ? ` Retroatividade: ${retroIncompleta} nº de série com renovação não encontrada — o valor mensal ficou incompleto, confira.` : retro ? " Retroatividade calculada (renovação anual ÷ 12 × meses vencidos)." : ""));
 }
 function ligarRenovacoes() {
   for (const id of ["#frSit", "#frStatus", "#frTipo"]) $(id).addEventListener("change", renderRenovacoes); $("#frBusca").addEventListener("input", renderRenovacoes);
