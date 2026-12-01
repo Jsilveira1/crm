@@ -1,0 +1,32 @@
+{
+  // F5 = sobe o servidor local e abre o CRM no Edge com o depurador do VS Code
+  // (pontos de parada no app.js/layout.js funcionam direto no editor).
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "CRM no Edge (localhost:5500)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5500/",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "CRM: servidor local"
+    },
+    {
+      "name": "CRM no Chrome (localhost:5500)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5500/",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "CRM: servidor local"
+    },
+    {
+      "name": "CRM no celular (layout 375px, Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5500/",
+      "webRoot": "${workspaceFolder}",
+      "runtimeArgs": ["--window-size=420,900"],
+      "preLaunchTask": "CRM: servidor local"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  // Opcionais. O CRM roda sem nenhuma extensão (tarefa "CRM: servidor local" / F5).
+  "recommendations": [
+    "ritwickdey.LiveServer",
+    "github.vscode-pull-request-github"
+  ]
+}

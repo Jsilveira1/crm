@@ -1,0 +1,15 @@
+{
+  // O código usa linhas longas de propósito: não deixe o VS Code reformatar ao salvar (isso estragaria o histórico do git).
+  "editor.formatOnSave": false,
+  "editor.formatOnPaste": false,
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": false,
+  "editor.wordWrap": "on",
+  "files.exclude": { "libs/*.js": false },
+  "search.exclude": { "libs/**": true },
+  "liveServer.settings.port": 5500,
+  "liveServer.settings.root": "/",
+  "git.enableSmartCommit": true,
+  "git.confirmSync": true
+}

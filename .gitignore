@@ -8,3 +8,6 @@
 *.doc
 *.sql
 .env*
+# configuracao do VS Code (tarefas/F5) pode ir para o repositorio
+!.vscode/
+!.vscode/*.json

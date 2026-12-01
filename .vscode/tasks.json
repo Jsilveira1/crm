@@ -1,0 +1,20 @@
+{
+  // Terminal > Run Task > "CRM: servidor local"  →  http://localhost:5500
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CRM: servidor local",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\servidor-local.ps1", "-Porta", "5500"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "crm",
+        "pattern": { "regexp": "^__sem_erros__$" },
+        "background": { "activeBegins": true, "beginsPattern": "Iniciando servidor", "endsPattern": "Servindo" }
+      },
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}
