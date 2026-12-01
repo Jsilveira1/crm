@@ -111,6 +111,7 @@ async function carregarTudo() {
     ]);
     const itensLic = await lerTudo("licenca_itens", "*").catch(e => { console.warn("licenca_itens", e); return []; });
     const ativs = await lerTudo("atividades", "*").catch(e => { console.warn("atividades (rode 08_atividades.sql)", e); return null; });
+    const desigs = await lerTudo("designacoes", "*").catch(e => { console.warn("designacoes (rode 11a/11e)", e); return []; });
     const equivs = await lerTudo("produto_equivalencias", "*").catch(e => { console.warn("produto_equivalencias (rode 10_equivalencias.sql)", e); return null; });
     const c = {}; for (const r of cfg) if (r.chave !== "modelo_docx") c[r.chave] = r.valor;
     db.config = Object.assign({}, CONFIG_PADRAO, c.proposta_padrao || {});
@@ -120,7 +121,7 @@ async function carregarTudo() {
     db.produtos = prods.map(prodDeRow);
     const porId = new Map(db.produtos.map(p => [p.id, p]));
     for (const v of vinc.sort((a, b) => (a.ordem || 0) - (b.ordem || 0))) { const p = porId.get(v.produto_id); if (p) p.descritivos.push(v.descritivo_id); }
-    db.clientes = clis; db.contatos = cts; db.enderecos = ends; db.telefones = tels; db.licencas = lics; db.licenca_itens = itensLic; db.atividades = ativs; montarEquivalencias(equivs);
+    db.clientes = clis; db.contatos = cts; db.enderecos = ends; db.telefones = tels; db.licencas = lics; db.licenca_itens = itensLic; db.atividades = ativs; db.designacoes = desigs; montarEquivalencias(equivs);
     db.propostas = props.reverse();
     const mod = cfg.find(r => r.chave === "modelo_docx");
     db.modeloInfo = mod ? { nome: (mod.valor && mod.valor.nome) || "modelo.docx", em: mod.atualizado_em } : null;
@@ -1072,6 +1073,8 @@ const CAMPOS_CLIENTE = [
   ["classificacao", "Classificação", ["", "SMB", "Mid-Market", "Enterprise"]], ["nivel", "Nível", ["", "Ouro Plus", "Ouro", "Ouro (novo)", "Prata", "Sem nível"]],
   ["status_licenciamento", "Status licenciamento", ["", "Ativo", "Inativo"]], ["suporte", "Suporte", ["", "Verde (liberado)", "Amarelo (restrição)", "Vermelho (bloqueado)", "Cinza (sem suporte)"]],
   ["em_risco_para", "Em risco para", "texto"], ["bloquear_suporte_para", "Bloquear suporte para", "texto"],
+  ["porte", "Porte", "texto"], ["qtd_funcionarios", "Funcionários", "numero"], ["faturamento_presumido", "Faturamento presumido (R$)", "numero"], ["qtd_filiais", "Filiais", "numero"],
+  ["nivel_atividade", "Nível de atividade", "texto"], ["situacao_receita", "Situação na Receita", "texto"], ["capital_social", "Capital social (R$)", "texto"], ["natureza_juridica", "Natureza jurídica", "texto"],
   ["situacao_comercial", "Situação comercial", ["Cliente SKA", "Migrou para concorrente", "Cliente de concorrente"]], ["revenda_atual", "Revenda atual (concorrente)", "texto"], ["data_migracao", "Data da migração", "data"], ["monitorar_reversao", "Monitorar para reverter", "bool"],
   ["obs_concorrencia", "Observações sobre a concorrência", "area", "span4"],
   ["pontos_atencao", "Pontos de atenção", "area", "span4"], ["observacoes", "Observações", "area", "span4"],
@@ -1102,10 +1105,10 @@ function lerCampo(pref, [k, , tipo]) {
 }
 /* ---- sub-cadastros: contatos, endereços, telefones, licenças ---- */
 const SUB = {
-  contatos: { titulo: "Contatos", campos: [["nome", "Nome", "texto", "span2"], ["cargo", "Cargo", "texto"], ["email", "E-mail", "texto", "span2"], ["telefone", "Telefone", "texto"], ["celular", "Celular", "texto"], ["ramal", "Ramal", "texto"],
+  contatos: { titulo: "Contatos", campos: [["nome", "Nome", "texto", "span2"], ["cargo", "Cargo", "texto"], ["departamento", "Departamento", "texto"], ["email", "E-mail", "texto", "span2"], ["telefone", "Telefone", "texto"], ["celular", "Celular", "texto"], ["ramal", "Ramal", "texto"],
       ["classificacao", "Classificação", ["Não classificado", "Decisor", "Financeiro / Compras", "Usuário SOLIDWORKS", "Usuário 3DEXPERIENCE", "Usuário QC", "TI", "Outro"]], ["decisor", "Decisor", "bool"], ["ativo", "Ativo", "bool"], ["observacoes", "Observações", "area", "span4"]],
     novo: { ativo: true, decisor: false, classificacao: "Não classificado" }, obrig: "nome",
-    resumo: x => `<b>${esc(x.nome)}</b>${x.decisor ? ' <span class="badge b-amarelo">decisor</span>' : ""}${x.ativo === false ? ' <span class="badge b-cinza">inativo</span>' : ""}<div class="dica" style="margin:0">${esc([x.cargo, x.email, x.telefone, x.celular].filter(Boolean).join(" · "))}</div>` },
+    resumo: x => `<b>${esc(x.nome)}</b>${x.decisor ? ' <span class="badge b-amarelo">decisor</span>' : ""}${x.ativo === false ? ' <span class="badge b-cinza">inativo</span>' : ""}<div class="dica" style="margin:0">${esc([x.cargo, x.departamento, x.email, x.telefone, x.celular].filter(Boolean).join(" · "))}</div>` },
   enderecos: { titulo: "Endereços", campos: [["logradouro", "Logradouro (rua / endereço completo)", "texto", "span2"], ["numero", "Número", "texto"], ["complemento", "Complemento", "texto"], ["bairro", "Bairro", "texto"], ["cep", "CEP", "texto"], ["cidade", "Cidade", "texto"], ["uf", "UF", "texto"],
       ["tipo", "Tipo", ["Comercial", "Cobrança", "Entrega", "Outro"]], ["principal", "Principal (vai na proposta)", "bool"]],
     novo: { tipo: "Comercial", principal: false }, obrig: "logradouro",
@@ -1255,7 +1258,11 @@ function htmlResumo(c) {
   const pend = atividadesDe(c.id).filter(a => a.proximo_data && !a.concluido).sort((a, b) => a.proximo_data.localeCompare(b.proximo_data));
   const ults = atividadesDe(c.id).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 4);
   const ps = propostasDe(c.id).slice(0, 5);
-  const end = enderecosDe(c.id)[0];
+  const end = enderecosDe(c.id).slice().sort((a, b) => (b.principal ? 1 : 0) - (a.principal ? 1 : 0))[0];
+  const tels = [], vistos = new Set();
+  for (const t of telefonesDe(c.id)) { const k = soDig((t.ddd || "") + (t.numero || "")); if (k.length >= 8 && !vistos.has(k)) { vistos.add(k); tels.push(t); } }
+  const firmo = [c.porte, c.qtd_funcionarios && c.qtd_funcionarios + " funcionários", +c.faturamento_presumido ? "fat. " + fmtBRL(c.faturamento_presumido) : "", c.qtd_filiais && c.qtd_filiais + " filial(is)", c.situacao_receita && !/^s*ativas*$/i.test(c.situacao_receita) ? "Receita: " + c.situacao_receita : ""].filter(Boolean).join(" · ");
+  const desig = (db.designacoes || []).filter(d => d.cliente_id === c.id);
   const bloco = (tit, aba, corpo) => `<div class="card-mini"><div class="cm-cab"><b>${tit}</b>${aba ? `<button class="btn-link" data-ir="${aba}">ver tudo</button>` : ""}</div>${corpo}</div>`;
   return (alertas.length ? `<div class="aviso" style="display:block"><b>Atenção:</b> ${alertas.map(esc).join(" · ")}</div>` : "")
     + `<div class="resumo-grid">`
@@ -1264,7 +1271,8 @@ function htmlResumo(c) {
     + bloco("Próximos passos", "atividades", pend.length ? pend.slice(0, 5).map(a => `<div class="cont-mini"><span class="badge ${a.proximo_data < hojeISO() ? "b-vermelho" : a.proximo_data === hojeISO() ? "b-amarelo" : "b-azul"}">${dataBR(a.proximo_data)}</span> ${esc(a.proximo_passo || a.descricao || a.tipo)}</div>`).join("") : `<div class="dica">Nenhum retorno agendado.</div>`)
     + bloco("Últimas atividades", "atividades", ults.length ? ults.map(a => `<div class="cont-mini"><span class="dica">${dataBR(a.data)}</span> <span class="pill">${esc(a.tipo)}</span> ${esc((a.descricao || "").slice(0, 120))}</div>`).join("") : `<div class="dica">Nenhuma atividade registrada.</div>`)
     + bloco("Propostas", "propostas", ps.length ? ps.map(p => `<div class="cont-mini"><b>${esc(p.numero || "—")}</b> <span class="badge ${corSituacao(p.situacao)}">${esc(p.situacao)}</span> <span class="dica">${dataBR(p.data)} · ${fmtBRL(p.total)}</span></div>`).join("") : `<div class="dica">Nenhuma proposta.</div>`)
-    + bloco("Empresa", "dados", `<div class="cont-mini">${esc(c.razao_social || "")}<div class="dica" style="margin:0">${esc([c.cnpj_cpf, c.inscricao_estadual && "IE " + c.inscricao_estadual, c.classificacao].filter(Boolean).join(" · "))}</div></div>${end ? `<div class="cont-mini">${esc(textoEndereco(end))}<div class="dica" style="margin:0">${esc([end.cep && "CEP " + end.cep, [end.cidade || c.cidade, end.uf || c.uf].filter(Boolean).join(" - ")].filter(Boolean).join(" · "))}</div></div>` : ""}${telefonesDe(c.id).map(t => `<div class="cont-mini">${linkTel(textoTelefone(t))} <span class="dica">${esc(t.tipo || "")}</span></div>`).join("")}${c.site ? `<div class="cont-mini"><a href="${/^https?:/.test(c.site) ? esc(c.site) : "https://" + esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a></div>` : ""}`)
+    + bloco("Empresa", "dados", `<div class="cont-mini">${esc(c.razao_social || "")}<div class="dica" style="margin:0">${esc([c.cnpj_cpf, c.inscricao_estadual && "IE " + c.inscricao_estadual, c.classificacao].filter(Boolean).join(" · "))}</div>${firmo ? `<div class="dica" style="margin:0">${esc(firmo)}</div>` : ""}</div>${end ? `<div class="cont-mini">${esc(textoEndereco(end))}<div class="dica" style="margin:0">${esc([end.cep && "CEP " + end.cep, [end.cidade || c.cidade, end.uf || c.uf].filter(Boolean).join(" - ")].filter(Boolean).join(" · "))}</div></div>` : ""}${tels.slice(0, 4).map(t => `<div class="cont-mini">${linkTel(textoTelefone(t))} <span class="dica">${esc(t.tipo || "")}</span></div>`).join("")}${c.site ? `<div class="cont-mini"><a href="${/^https?:/.test(c.site) ? esc(c.site) : "https://" + esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a></div>` : ""}`)
+    + (desig.length ? bloco("Responsáveis por negócio", "", desig.map(d => `<div class="cont-mini"><b>${esc(d.negocio || "—")}</b>: ${esc(d.responsavel || "—")}${d.corresponsavel ? ` <span class="dica">(co: ${esc(d.corresponsavel)})</span>` : ""}${d.ultimo_historico ? `<div class="dica" style="margin:0">último histórico ${dataBR(String(d.ultimo_historico).slice(0, 10))}</div>` : ""}</div>`).join("")) : "")
     + `</div>`;
 }
 function htmlPropostasCliente(c) {
