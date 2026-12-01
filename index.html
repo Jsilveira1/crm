@@ -9,7 +9,7 @@
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone.svg">
 <title>Propostas SKA</title>
-<link rel="stylesheet" href="estilo.css?v=202612011508">
+<link rel="stylesheet" href="estilo.css?v=202612011514">
 </head>
 <body>
 
@@ -184,6 +184,16 @@
       <label class="chk"><input type="checkbox" id="pReq"> Incluir "Requisitos de sistema" (SOLIDWORKS)</label>
       <label class="chk"><input type="checkbox" id="pMatriz"> Incluir "Matriz de recursos do SOLIDWORKS"</label>
     </div>
+    <div class="linha" style="margin-top:14px;gap:22px">
+      <label class="chk"><input type="checkbox" id="pContrato"> Gerar contrato de 5 anos (documento separado)</label>
+      <label class="chk"><input type="checkbox" id="pAditivo"> Gerar aditivo contratual (licenças a mais num contrato existente)</label>
+    </div>
+    <div class="grid g3" id="pContratoCampos" style="margin-top:8px;display:none">
+      <div><label>Início da vigência</label><input type="date" id="pContratoIni"><div class="dica" style="margin:2px 0 0">Vazio = data da proposta.</div></div>
+      <div><label>Prazo (anos)</label><input type="number" id="pContratoAnos" min="1" max="10" value="5"></div>
+      <div id="pContratoRefBox"><label>Contrato original (nº / data)</label><input id="pContratoRef" placeholder="ex.: contrato 123/2025 de 10/03/2025"></div>
+    </div>
+    <div class="dica" id="pContratoDica" style="margin-top:6px"></div>
   </div>
 </section>
 
@@ -317,6 +327,15 @@
     <div class="dica" id="modeloInfo"></div>
   </div>
   <div class="card">
+    <h2>Modelos Word do contrato de 5 anos e do aditivo</h2>
+    <p style="margin-top:0">São gerados junto com a proposta quando você marca "Gerar contrato" ou "Gerar aditivo" (seção 5 da proposta). O texto jurídico é sempre o do seu modelo: coloque nele os marcadores abaixo nos lugares dos dados do cliente e do escopo.</p>
+    <div class="grid g2">
+      <div><b>Contrato de 5 anos</b><div class="linha" style="margin-top:6px"><button class="btn pri" id="cfgCarregar-contrato">Carregar modelo (.docx)</button><button class="btn" id="cfgBaixar-contrato">Baixar atual</button><input type="file" id="cfgFile-contrato" accept=".docx" hidden></div><div class="dica" id="cfgInfo-contrato"></div></div>
+      <div><b>Aditivo contratual</b><div class="linha" style="margin-top:6px"><button class="btn pri" id="cfgCarregar-aditivo">Carregar modelo (.docx)</button><button class="btn" id="cfgBaixar-aditivo">Baixar atual</button><input type="file" id="cfgFile-aditivo" accept=".docx" hidden></div><div class="dica" id="cfgInfo-aditivo"></div></div>
+    </div>
+    <details style="margin-top:10px"><summary class="dica" style="cursor:pointer">Marcadores que você pode usar no Word</summary><div class="dica" id="cfgTagsContrato"></div></details>
+  </div>
+  <div class="card">
     <h2>Responsável pela proposta</h2>
     <div class="grid g3">
       <div><label>Nome</label><input data-cfg="vendedorNome"></div>
@@ -400,9 +419,10 @@
 <script src="libs/supabase.js"></script>
 <script src="libs/pizzip.min.js"></script>
 <script src="libs/docxtemplater.js"></script>
-<script src="config.js?v=202612011508"></script>
-<script src="emails.js?v=202612011508"></script>
-<script src="app.js?v=202612011508"></script>
-<script src="layout.js?v=202612011508"></script>
+<script src="config.js?v=202612011514"></script>
+<script src="contratos.js?v=202612011514"></script>
+<script src="emails.js?v=202612011514"></script>
+<script src="app.js?v=202612011514"></script>
+<script src="layout.js?v=202612011514"></script>
 </body>
 </html>

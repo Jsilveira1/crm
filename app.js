@@ -116,7 +116,7 @@ async function carregarTudo() {
     const c = {}; for (const r of cfg) if (r.chave !== "modelo_docx") c[r.chave] = r.valor;
     db.config = Object.assign({}, CONFIG_PADRAO, c.proposta_padrao || {});
     db.retroatividade = c.retroatividade || null;
-    db.emailLc = c.email_lc || null; db.emailSerasa = c.email_serasa || null; db.emailModelos = (c.email_modelos && c.email_modelos.lista) || null;
+    db.emailLc = c.email_lc || null; db.emailSerasa = c.email_serasa || null; db.emailModelos = (c.email_modelos && c.email_modelos.lista) || null; db.modelo_contrato_docx = c.modelo_contrato_docx || null; db.modelo_aditivo_docx = c.modelo_aditivo_docx || null;
     db.grupos = (c.grupos_tabela && c.grupos_tabela.lista) || [...new Set([...GRUPOS_PADRAO, ...prods.map(p => p.titulo_tabela).filter(Boolean)])];
     db.descritivos = descs.map(d => ({ id: d.id, titulo: d.titulo, texto: d.texto || "" }));
     db.produtos = prods.map(prodDeRow);
@@ -277,6 +277,7 @@ function novaProposta() {
     modo: "opcoes", parcelasGeral: c.parcelasPadrao, tabelas: [novaTabela()],
     descExcl: [], descAdd: [], descOrdem: [],
     formaPagamento: c.formaPagamento, prazoEntrega: c.prazoEntrega, mostrarRequisitos: !!c.reqPadrao, mostrarMatriz: !!c.matrizPadrao,
+    contrato: false, aditivo: false, contratoIni: "", contratoAnos: 5, contratoRef: "",
   };
 }
 function novaTabela(titulo) {
@@ -341,6 +342,7 @@ function renderProposta() {
   $("#pReq").checked = cur.mostrarRequisitos; $("#pMatriz").checked = cur.mostrarMatriz;
   $("#pParcGeral").value = cur.parcelasGeral;
   renderTabelas(); renderDescs(); renderResumo();
+  if (typeof renderContrato === "function") renderContrato();
 }
 function renderAlertaCliente(c) {
   const box = $("#pCliAlerta"); if (!c) { box.innerHTML = ""; return; }
@@ -424,7 +426,7 @@ function renderResumo() {
   const tot = cur.modo === "somatoria" ? "Total geral " + fmtBRL(totalGeral()) : cur.tabelas.map((t, i) => `Op.${i + 1}: ${fmtBRL(calcTabela(t).total)}`).join("  ·  ");
   $("#resumo").textContent = `${cur.numero ? "Proposta " + cur.numero + " — " : ""}${cur.cliente.empresa || "sem cliente"} — ${n} tabela(s)${n ? " — " + tot : ""}`;
 }
-function mudou(reRender) { salvarRascunho(); if (reRender === "tab") { renderTabelas(); renderDescs(); } renderResumo(); }
+function mudou(reRender) { salvarRascunho(); if (reRender === "tab") { renderTabelas(); renderDescs(); } renderResumo(); if (typeof dicaContrato === "function") dicaContrato(); }
 
 /* -------- aplicar cliente do cadastro na proposta -------- */
 function aplicarCliente(c, contatoId) {
@@ -778,10 +780,10 @@ function validar() {
   if (!cur.tabelas.length || !cur.tabelas.some(t => t.itens.length)) f.push("ao menos um item no investimento");
   return f;
 }
-function montarDocx(b64) {
+function montarDocx(b64, dados) {
   const zip = new PizZip(b64ToBuf(b64));
   const doc = new window.docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => "" });
-  doc.render(dadosDocumento());
+  doc.render(dados || dadosDocumento());
   const out = doc.getZip();
   const xml = out.file("word/document.xml").asText();
   out.file("word/document.xml", xml.split(TAB).join('</w:t><w:tab/><w:t xml:space="preserve">'));
@@ -798,19 +800,25 @@ async function gerarDocx() {
     return toast("Erro ao montar o documento: " + det, true);
   }
   const nome = nomeArquivo(`Proposta ${cur.numero || "sem numero"} - ${cur.cliente.empresa || "cliente"}.docx`);
+  if (!(await salvarDocx(blob, nome))) return;
+  if (typeof gerarDocumentosContrato === "function") await gerarDocumentosContrato();
+  if (cur.situacao === "Rascunho") cur.situacao = "Enviada";
+  await salvarProposta(true);
+  renderProposta();
+}
+// salva um .docx (escolher pasta no PC, compartilhar no celular ou baixar). false = usuário cancelou.
+async function salvarDocx(blob, nome) {
   if ("showSaveFilePicker" in window) {
     try {
       const h = await showSaveFilePicker({ suggestedName: nome, id: "propostas", startIn: "documents", types: [{ description: "Documento do Word", accept: { "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"] } }] });
-      const w = await h.createWritable(); await w.write(blob); await w.close(); toast("Proposta gerada: " + h.name);
-    } catch (e) { if (e.name === "AbortError") return; baixarBlob(blob, nome); toast("Proposta gerada: " + nome); }
+      const w = await h.createWritable(); await w.write(blob); await w.close(); toast("Gerado: " + h.name);
+    } catch (e) { if (e.name === "AbortError") return false; baixarBlob(blob, nome); toast("Gerado: " + nome); }
   } else if (navigator.canShare && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
     const f = new File([blob], nome, { type: blob.type });
     if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: nome }); } catch (e) { if (e.name !== "AbortError") baixarBlob(blob, nome); } }
     else baixarBlob(blob, nome);
-  } else { baixarBlob(blob, nome); toast("Proposta gerada: " + nome); }
-  if (cur.situacao === "Rascunho") cur.situacao = "Enviada";
-  await salvarProposta(true);
-  renderProposta();
+  } else { baixarBlob(blob, nome); toast("Gerado: " + nome); }
+  return true;
 }
 
 /* ============================ propostas salvas ============================ */
@@ -1790,6 +1798,7 @@ function htmlCorpoComTabelas(corpo, p) {
 }
 /* ============================ configurações ============================ */
 function renderConfig() {
+  try { renderConfigContrato(); } catch (e) { console.warn(e); }
   for (const el of $$("[data-cfg]")) { const v = db.config[el.dataset.cfg]; if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; }
   $("#modeloInfo").innerHTML = db.modelo ? `<span style="color:var(--ok)">●</span> Modelo carregado: <b>${esc(db.modeloInfo.nome)}</b>${db.modeloInfo.em ? " (enviado em " + new Date(db.modeloInfo.em).toLocaleString("pt-BR") + ")" : ""}.`
     : `<span style="color:var(--erro)">●</span> Nenhum modelo carregado. Clique em <b>Carregar modelo</b> e escolha o arquivo <code>modelo-v2.docx</code> (pasta <code>gerador-atual</code> no OneDrive).`;
@@ -1880,7 +1889,7 @@ async function iniciarApp(sessao) {
   try { cur = JSON.parse(localStorage.getItem(LS_RASCUNHO) || "null"); } catch { cur = null; }
   if (!cur || !cur.cliente || !Array.isArray(cur.tabelas)) cur = novaProposta();
   $$("#nav button").forEach(b => b.addEventListener("click", () => irAba(b.dataset.aba)));
-  for (const lig of [ligarAgenda, ligarProposta, ligarListaProp, ligarRenovacoes, ligarClientes, ligarProdutos, ligarDescritivos, ligarConfig, ligarEmails]) { try { lig(); } catch (e) { console.error(e); mostrarErro("Erro ao preparar a tela (" + lig.name + ")", e); } }
+  for (const lig of [ligarAgenda, ligarProposta, ligarListaProp, ligarRenovacoes, ligarClientes, ligarProdutos, ligarDescritivos, ligarConfig, ligarEmails, ligarContrato]) { try { lig(); } catch (e) { console.error(e); mostrarErro("Erro ao preparar a tela (" + lig.name + ")", e); } }
   $("#btnGerar").addEventListener("click", gerarDocx);
   $("#btnSalvarProp").addEventListener("click", () => salvarProposta(false));
   $("#btnEmailProp").addEventListener("click", () => emailDaPropostaAtual());
