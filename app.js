@@ -116,7 +116,7 @@ async function carregarTudo() {
     const c = {}; for (const r of cfg) if (r.chave !== "modelo_docx") c[r.chave] = r.valor;
     db.config = Object.assign({}, CONFIG_PADRAO, c.proposta_padrao || {});
     db.retroatividade = c.retroatividade || null;
-    db.emailLc = c.email_lc || null; db.emailSerasa = c.email_serasa || null;
+    db.emailLc = c.email_lc || null; db.emailSerasa = c.email_serasa || null; db.emailModelos = (c.email_modelos && c.email_modelos.lista) || null;
     db.grupos = (c.grupos_tabela && c.grupos_tabela.lista) || [...new Set([...GRUPOS_PADRAO, ...prods.map(p => p.titulo_tabela).filter(Boolean)])];
     db.descritivos = descs.map(d => ({ id: d.id, titulo: d.titulo, texto: d.texto || "" }));
     db.produtos = prods.map(prodDeRow);
@@ -904,7 +904,7 @@ function renderRenovacoes() {
     <tr data-l="${l.id}"><td><b>${esc(c.nome_fantasia || c.razao_social || l.cliente_crm_texto || "?")}</b> ${badgeComercial(c)} ${badgeSuporte(c.suporte)}</td>
     <td><code>${esc(l.numero_serie || "")}</code>${l.fornecedor && l.fornecedor !== "SOLIDWORKS" ? ` <span class="pill">${esc(l.fornecedor)}</span>` : ""}<div class="dica" style="margin:0">${esc(produtoDaLicenca(l)) || "<i>produto não informado — cadastre os itens</i>"}</div></td>
     <td>${esc(l.tipo_licenca || "")}${l.temporario ? ' <span class="pill">temp.</span>' : ""}</td><td>${esc(l.quantidade)}</td><td>${dataBR(l.validade)}</td><td><span class="badge ${s.cls}">${esc(s.txt)}</span> ${badgeStatusCrm(l.status)}</td>
-    <td style="white-space:nowrap;text-align:right"><button class="btn peq pri" data-ra="prop">Proposta</button> <button class="btn peq" data-ra="lc" title="E-mail de consulta LC de renovação para a 3DS">Consulta LC</button> <button class="btn peq" data-ra="cli">Cliente</button></td></tr>`).join("")}</tbody></table>`
+    <td style="white-space:nowrap;text-align:right"><button class="btn peq pri" data-ra="prop">Proposta</button> <button class="btn peq" data-ra="cli">Cliente</button></td></tr>`).join("")}</tbody></table>`
     : `<div class="vazio">${db.licencas.length ? "Nenhuma licença nessa situação." : "Nenhuma licença cadastrada ainda. Cadastre as licenças (nº de série e validade) dentro de cada cliente, na aba Clientes."}</div>`;
   if (linhas.length > 400) $("#listaRenov").insertAdjacentHTML("beforeend", `<div class="vazio">Mostrando 400 de ${linhas.length}. Use a busca ou os filtros.</div>`);
 }
@@ -951,7 +951,6 @@ function ligarRenovacoes() {
       propostaDeLicenca(l, juntar ? [l, ...visiveis] : [l]);
     }
     if (b.dataset.ra === "cli") { const c = cliPorId(l.cliente_id); if (c) modalCliente(c, "licencas"); }
-    if (b.dataset.ra === "lc") { const c = cliPorId(l.cliente_id); if (!c) return toast("Esta licença não está ligada a um cliente cadastrado.", true); modalConsultaLc(c, "renovacao"); }
   });
 }
 
@@ -1285,7 +1284,7 @@ function htmlPropostasCliente(c) {
   const ps = propostasDe(c.id);
   return ps.length ? `<table class="lista"><thead><tr><th>Número</th><th>Tipo</th><th>Situação</th><th>Data</th><th>Validade</th><th class="num-r">Valor</th><th></th></tr></thead><tbody>${ps.map(p => `
     <tr data-p="${p.id}"><td><b>${esc(p.numero || "—")}</b></td><td>${esc(p.origem || "")}</td><td><span class="badge ${corSituacao(p.situacao)}">${esc(p.situacao)}</span></td><td>${dataBR(p.data)}</td><td>${dataBR(p.validade)}</td><td class="num-r">${fmtBRL(p.total)}</td>
-    <td style="text-align:right;white-space:nowrap"><button class="btn peq pri" data-fp="abrir">Abrir</button> <button class="btn peq" data-fp="rev">Nova revisão</button> <button class="btn peq" data-fp="serasa" title="E-mail de consulta Serasa (Aline) com a simulação desta proposta">Serasa</button> <button class="btn peq perigo" data-fp="del">Excluir</button></td></tr>`).join("")}</tbody></table>` : `<div class="vazio">Nenhuma proposta para este cliente ainda.</div>`;
+    <td style="text-align:right;white-space:nowrap"><button class="btn peq pri" data-fp="abrir">Abrir</button> <button class="btn peq" data-fp="rev">Nova revisão</button> <button class="btn peq perigo" data-fp="del">Excluir</button></td></tr>`).join("")}</tbody></table>` : `<div class="vazio">Nenhuma proposta para este cliente ainda.</div>`;
 }
 function secSub(t, extra) { return `<div class="sub-sec" id="sec-${t}"><div class="cab"><span class="cresce n">${SUB[t].titulo}</span>${extra || ""}<button class="btn peq pri" data-subnovo="${t}">+ Adicionar</button></div><div class="cor" id="sub-${t}"></div></div>`; }
 function atualizarFicha() {
@@ -1318,7 +1317,7 @@ function modalCliente(c, focar) {
         ${ct ? `<div class="dica" style="margin-top:6px">Contato principal: <b>${esc(ct.nome)}</b> ${[linkMail(ct.email), ct.telefone ? linkTel(ct.telefone) : "", ct.celular ? linkTel(ct.celular) + linkZap(ct.celular) : ""].filter(Boolean).join(" · ")}</div>` : ""}`}
       </div>
       <div class="linha" style="align-items:flex-start;justify-content:flex-end">
-        ${novo ? "" : `<button class="btn pri" id="fNovaProp">Nova proposta</button><button class="btn" id="fRenov">Proposta de renovação</button><button class="btn" id="fAtiv">Registrar atividade</button><button class="btn" id="fLc" title="E-mail de consulta LC para a Dassault (LATAM CRE + Fabio Ongarato)">Consulta LC</button>`}
+        ${novo ? "" : `<button class="btn pri" id="fNovaProp">Nova proposta</button><button class="btn" id="fRenov">Proposta de renovação</button><button class="btn" id="fAtiv">Registrar atividade</button>`}
         <button class="btn" onclick="fecharModal()">Fechar</button>
       </div>
     </div>
@@ -1349,7 +1348,6 @@ function modalCliente(c, focar) {
       const bp = e.target.closest("[data-fp]"); if (!bp) return;
       const p = db.propostas.find(x => x.id === bp.closest("[data-p]").dataset.p);
       if (bp.dataset.fp === "del") return excluirPropostas([p.id]);
-      if (bp.dataset.fp === "serasa") { const d = Object.assign(novaProposta(), clone(p.dados || {})); d.numero = d.numero || p.numero; d.origem = p.origem || d.origem; if (!d.cliente || !d.cliente.id) d.cliente = { ...(d.cliente || {}), id: c.id }; return modalConsultaSerasa(d); }
       const base = Object.assign(novaProposta(), clone(p.dados || {})); base.id = p.id; base.situacao = p.situacao; base.origem = p.origem || base.origem;
       if (bp.dataset.fp === "rev") { base.id = uuid(); base.numero = proximaRevisao(p.numero); base.data = hojeISO(); base.validade = addDias(hojeISO(), db.config.validadeDias); base.situacao = "Rascunho"; }
       cur = base; salvarRascunho(); fecharModal(); irAba("proposta"); renderProposta(); toast(bp.dataset.fp === "rev" ? "Nova revisão: " + cur.numero : "Proposta aberta.");
@@ -1361,7 +1359,6 @@ function modalCliente(c, focar) {
       if (!alvo.length) return toast("Nenhuma licença ativa vencida ou vencendo em 90 dias. Use a aba Licenças para escolher outra.", true);
       fecharModal(); propostaDeLicenca(alvo[0], alvo);
     };
-    $("#fLc").onclick = () => { const vr = licencasDe(c.id).filter(ehSW).some(l => !licInativa(l) && ["vencida", "avencer"].includes(situacaoLicenca(l).cod)); modalConsultaLc(cliPorId(c.id), vr && confirm("Este cliente tem licença vencida ou vencendo.\n\nOK = consulta de RENOVAÇÃO\nCancelar = consulta de NOVAS LICENÇAS") ? "renovacao" : "novas"); };
     $("#fAtiv").onclick = () => { if (!db.atividades) return irAbaFicha("atividades"); irAbaFicha("atividades"); renderSub("atividades", c.id, "novo"); };
     irAbaFicha(focar || "resumo");
   }
@@ -1407,7 +1404,6 @@ function ligarClientes() {
   for (const id of ["#buscaCli", "#fcStatus", "#fcSuporte", "#fcNivel", "#fcComercial"]) $(id).addEventListener(id === "#buscaCli" ? "input" : "change", renderListaCli);
   $("#btnNovoCli").addEventListener("click", () => modalCliente(null));
   $("#btnReceitaLote").addEventListener("click", modalReceitaLote);
-  $("#btnConsultaLc").addEventListener("click", () => modalConsultaLc(null, "novas"));
   $("#listaCli").addEventListener("click", e => {
     const b = e.target.closest("button"); const tr = e.target.closest("[data-c-id]"); if (!tr) return;
     const c = cliPorId(tr.dataset.cId);
@@ -1703,7 +1699,6 @@ const LC_PADRAO = {
     negociacoes: ["Renovação Subscription", "Renovação Subscription com retroatividade", "Renovação Term. License"],
   },
 };
-const lcCfg = () => { const c = db.emailLc || {}; return { para: c.para ?? LC_PADRAO.para, cc: c.cc ?? LC_PADRAO.cc, base: c.base || "Grupo SKA", novas: { ...LC_PADRAO.novas, ...(c.novas || {}) }, renovacao: { ...LC_PADRAO.renovacao, ...(c.renovacao || {}) } }; };
 const ehSW = l => /solidworks|dassault|3ds|3dexperience|3dx|draftsight|simulia|composer|cam/i.test([l.negocio, l.fornecedor, l.produto_texto].join(" ")) && !/lantek|hexagon|vero|graebert|altium/i.test(l.fornecedor || "");
 function sugestaoLc(c, tipo) {
   if (!c) return tipo === "renovacao" ? LC_PADRAO.renovacao.negociacoes[0] : "Novo cliente";
@@ -1729,103 +1724,6 @@ async function copiarHtml(html, texto) {
   try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([texto], { type: "text/plain" }) })]); return true; }
   catch (e) { try { await navigator.clipboard.writeText(texto); } catch { } return false; }
 }
-function modalConsultaLc(cliente, tipo) {
-  const cfg = lcCfg(); tipo = tipo || "novas";
-  let c = cliente || null;
-  abrirModal(`<h3 style="margin-top:0">Consulta LC — Dassault Systèmes</h3>
-    <div class="dica" style="margin-top:-6px">Prepara o e-mail no padrão para <b>${esc(cfg.para)}</b>${cfg.cc ? " (cc " + esc(cfg.cc) + ")" : ""}. O envio é sempre feito por você, no Outlook.</div>
-    <div class="linha" style="margin:10px 0">
-      <label class="chk"><input type="radio" name="lcTipo" value="novas" ${tipo === "novas" ? "checked" : ""}> ${esc(cfg.novas.rotulo)}</label>
-      <label class="chk"><input type="radio" name="lcTipo" value="renovacao" ${tipo === "renovacao" ? "checked" : ""}> ${esc(cfg.renovacao.rotulo)}</label>
-    </div>
-    <div class="linha" style="margin-bottom:10px"><div class="cresce"><label>CNPJ (ou nome do cliente cadastrado)</label><input id="lcBusca" list="dlClientes" value="${esc(c ? c.cnpj_cpf || rotuloCliente(c) : "")}" placeholder="00.000.000/0000-00"></div><button class="btn pri" id="lcBuscar">Buscar</button></div>
-    <div id="lcInfo"></div>
-    <div class="grid g4">
-      <div class="span2"><label>Razão Social</label><input id="lc-razao_social"></div>
-      <div><label>CNPJ</label><input id="lc-cnpj"></div>
-      <div><label>Base</label><input id="lc-base" value="${esc(cfg.base)}"></div>
-      <div class="lc-so-novas"><label>Cidade</label><input id="lc-cidade"></div>
-      <div class="lc-so-novas"><label>Estado</label><input id="lc-uf" maxlength="2"></div>
-      <div class="span2"><label>Negociação</label><input id="lc-negociacao" list="dlLcNeg"><datalist id="dlLcNeg"></datalist></div>
-      <div class="span4 lc-so-novas"><label>Obs.</label><input id="lc-obs"></div>
-    </div>
-    <div class="card-mini" style="margin-top:12px"><div class="dica" style="margin:0 0 4px">Para: ${esc(cfg.para)}${cfg.cc ? " · Cc: " + esc(cfg.cc) : ""} <span id="lcPrio"></span></div><b id="lcAssunto"></b><div id="lcPrev" style="margin-top:8px"></div></div>
-    <div class="dica" style="margin-top:8px">Seu padrão inclui o <b>Comprovante de Inscrição do CNPJ</b> no corpo: <button class="btn peq" id="lcComprovante" title="Abre o site da Receita (você resolve a verificação). Depois tire um print e cole no e-mail.">Abrir comprovante CNPJ na Receita ↗</button> — tire o print e cole abaixo do texto.</div>
-    <label class="chk" style="margin-top:10px"><input type="checkbox" id="lcAtiv"> Registrar na ficha do cliente (atividade "E-mail" com retorno em 3 dias)</label>
-    <div class="rodape" style="flex-wrap:wrap;gap:8px">
-      <button class="btn" onclick="fecharModal()">Fechar</button>
-      <button class="btn" id="lcCopiar" title="Copia o e-mail formatado (negrito) para colar em qualquer lugar">Copiar e-mail</button>
-      <button class="btn" id="lcFormatado" title="Abre o Outlook com destinatários e assunto; o corpo formatado fica copiado — é só clicar no corpo e Ctrl+V">Abrir no Outlook + colar formatado</button>
-      <button class="btn pri" id="lcOutlook">Abrir no Outlook</button>
-    </div>`);
-  $("#modal").style.maxWidth = "820px";
-  const tipoAtual = () => $("input[name=lcTipo]:checked").value;
-  const valores = () => Object.fromEntries(["razao_social", "cnpj", "cidade", "uf", "base", "negociacao", "obs"].map(k => [k, $("#lc-" + k).value.trim()]));
-  const montar = () => { const t = cfg[tipoAtual()], v = valores(); return { t, assunto: preencherLc(t.assunto, v), corpo: preencherLc(t.corpo, v) }; };
-  const prev = () => {
-    const tp = tipoAtual(), m = montar();
-    $$(".lc-so-novas").forEach(el => el.style.display = /\{(cidade|uf|obs)\}/.test(m.t.corpo) ? "" : "none");
-    $("#dlLcNeg").innerHTML = m.t.negociacoes.map(n => `<option value="${esc(n)}">`).join("");
-    $("#lcAssunto").textContent = "Assunto: " + m.assunto; $("#lcPrev").innerHTML = corpoLcHtml(m.corpo);
-    $("#lcPrio").innerHTML = m.t.prioridade ? '· <span class="badge b-vermelho">marcar Alta prioridade no Outlook</span>' : "";
-    const ok = !!c && !!db.atividades; $("#lcAtiv").disabled = !ok; if (!ok) $("#lcAtiv").checked = false;
-    void tp;
-  };
-  const aplicar = (dados, cli) => {
-    c = cli || null;
-    $("#lc-razao_social").value = (dados.razao || "").toUpperCase(); $("#lc-cnpj").value = fmtCNPJ(dados.cnpj || "");
-    $("#lc-cidade").value = titleCase(dados.cidade || ""); $("#lc-uf").value = (dados.uf || "").toUpperCase();
-    $("#lc-negociacao").value = sugestaoLc(c, tipoAtual());
-    $("#lcAtiv").checked = !!c && !!db.atividades;
-    if (c) {
-      const ls = licencasDe(c.id).filter(ehSW).filter(l => !licInativa(l));
-      $("#lcInfo").innerHTML = `<div class="aviso" style="display:block;background:#eef4fb;border-color:#c9daee;color:var(--azul-esc)"><b>${esc(c.nome_fantasia || c.razao_social)}</b>${c.codigo_crm ? " · CRM " + esc(c.codigo_crm) : ""} — ${ls.length ? ls.map(l => { const s = situacaoLicenca(l); return `<div class="dica" style="margin:2px 0 0"><code>${esc(l.numero_serie || "")}</code> ${esc(produtoDaLicenca(l))} · ${esc(l.quantidade)}x · <span class="badge ${s.cls}">${esc(s.txt)}</span></div>`; }).join("") : "nenhum serial SOLIDWORKS/3DS cadastrado."}<div class="dica" style="margin:4px 0 0">A negociação foi sugerida pelos seriais — confira antes de enviar.</div></div>`;
-    } else $("#lcInfo").innerHTML = dados.razao ? `<div class="aviso" style="display:block">Empresa não cadastrada no CRM — dados da Receita.</div>` : "";
-    prev();
-  };
-  const doCliente = cl => { const e = enderecosDe(cl.id)[0] || {}; return { razao: cl.razao_social || cl.nome_fantasia, cnpj: cl.cnpj_cpf, cidade: cl.cidade || e.cidade, uf: cl.uf || e.uf }; };
-  const buscar = async () => {
-    const txt = $("#lcBusca").value.trim(); if (!txt) return;
-    const d = soDig(txt);
-    let cl = d.length >= 11 ? db.clientes.find(x => soDig(x.cnpj_cpf) === d) : null;
-    if (!cl) cl = acharClientePorTexto(txt);
-    if (cl) return aplicar(doCliente(cl), cl);
-    if (d.length !== 14) return toast("Cliente não encontrado. Digite o CNPJ com 14 dígitos para buscar na Receita.", true);
-    const b = $("#lcBuscar"); b.disabled = true; b.innerHTML = '<span class="spin"></span> Buscando';
-    try { const r = await buscarCNPJ(d); aplicar({ razao: r.empresa, cnpj: r.cnpj, cidade: r.cidade, uf: r.uf }, null); }
-    catch (e) { toast(e.message, true); } finally { b.disabled = false; b.textContent = "Buscar"; }
-  };
-  $("#lcBuscar").onclick = buscar;
-  $("#lcBusca").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); buscar(); } });
-  $("#lcBusca").addEventListener("change", () => { const cl = acharClientePorTexto($("#lcBusca").value); if (cl) aplicar(doCliente(cl), cl); });
-  $$("input[name=lcTipo]").forEach(r => r.addEventListener("change", () => { $("#lc-negociacao").value = sugestaoLc(c, tipoAtual()); prev(); }));
-  $$("#modal [id^=lc-]").forEach(el => el.addEventListener("input", prev));
-  const validarLc = () => { const v = valores(); if (!v.razao_social || soDig(v.cnpj).length < 11) { toast("Preencha a razão social e o CNPJ.", true); return false; } if (!v.negociacao) { toast("Informe a negociação.", true); return false; } return true; };
-  const registrar = async () => {
-    if (!$("#lcAtiv").checked || !c || !db.atividades) return;
-    const m = montar();
-    await tentar(async () => {
-      const r = await gravar("atividades", { id: uuid(), cliente_id: c.id, data: hojeISO(), tipo: "E-mail", descricao: `Consulta LC à 3DS (${cfg[tipoAtual()].rotulo}) — ${valores().negociacao}. Assunto: ${m.assunto}`, proximo_passo: "Cobrar retorno da consulta LC (3DS)", proximo_data: addDias(hojeISO(), 3), concluido: false });
-      db.atividades.push(r); try { atualizarFicha(); renderAgenda(); } catch { }
-    });
-  };
-  $("#lcOutlook").onclick = async () => {
-    if (!validarLc()) return; const m = montar();
-    location.href = mailtoLc(cfg.para, cfg.cc, m.assunto, corpoLcTexto(m.corpo));
-    await registrar(); toast("E-mail aberto no Outlook — revise e envie." + (m.t.prioridade ? " Lembre de marcar Alta prioridade." : ""));
-  };
-  $("#lcFormatado").onclick = async () => {
-    if (!validarLc()) return; const m = montar();
-    const ok = await copiarHtml(corpoLcHtml(m.corpo), corpoLcTexto(m.corpo));
-    location.href = mailtoLc(cfg.para, cfg.cc, m.assunto, "");
-    await registrar(); toast(ok ? "Outlook aberto. Clique no corpo do e-mail e cole (Ctrl+V) — o texto já está formatado." : "Outlook aberto. O texto foi copiado sem formatação — cole com Ctrl+V.");
-  };
-  $("#lcComprovante").onclick = () => abrirComprovanteCnpj($("#lc-cnpj").value);
-  $("#lcCopiar").onclick = async () => { if (!validarLc()) return; const m = montar(); const ok = await copiarHtml(corpoLcHtml(m.corpo), corpoLcTexto(m.corpo)); toast(ok ? "E-mail copiado (formatado)." : "E-mail copiado como texto."); };
-  if (c) aplicar(doCliente(c), c); else prev();
-  setTimeout(() => $("#lcBusca").focus(), 50);
-}
-window.modalConsultaLc = modalConsultaLc;
 function abrirComprovanteCnpj(cnpj) {
   const d = soDig(cnpj);
   window.open("https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/Cnpjreva_Solicitacao.asp" + (d.length === 14 ? "?cnpj=" + d : ""), "_blank", "noopener");
@@ -1840,7 +1738,6 @@ const SERASA_PADRAO = {
   assunto: "Consulta Serasa- {razao_social}",
   corpo: "{saudacao}, Aline,\n\nRazão Social: **{razao_social}**\nCNPJ: **{cnpj}**\nCidade: {cidade}\nEstado: {uf}\nBase: {base}\nNegociação: {negociacao}\n\n{tabelas}",
 };
-const serasaCfg = () => ({ ...SERASA_PADRAO, ...(db.emailSerasa || {}) });
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 function htmlTabelasProposta(p) {
   const F = "font-family:Calibri,Aptos,Arial,sans-serif;font-size:11pt;", bd = "border:1px solid #000;padding:2px 6px;";
@@ -1870,72 +1767,8 @@ function textoTabelasProposta(p) {
 function htmlCorpoComTabelas(corpo, p) {
   return corpoLcHtml(corpo).replace(/<div>\{tabelas\}<\/div>/, htmlTabelasProposta(p)).replace(/\{tabelas\}/, "");
 }
-function modalConsultaSerasa(p) {
-  if (!p || !(p.tabelas || []).some(t => t.itens && t.itens.length)) return toast("A proposta não tem itens — monte a tabela de investimento antes da consulta Serasa.", true);
-  const cfg = serasaCfg(), cli = p.cliente || {}, c = cli.id && cliPorId(cli.id);
-  const tipoLc = /renova|vencid/i.test(p.origem || "") ? "renovacao" : "novas";
-  const ini = { razao_social: ((c && c.razao_social) || cli.empresa || "").toUpperCase(), cnpj: fmtCNPJ((c && c.cnpj_cpf) || cli.cnpj || ""), cidade: titleCase((c && c.cidade) || cli.cidade || ""), uf: ((c && c.uf) || cli.uf || "").toUpperCase(), base: lcCfg().base, negociacao: sugestaoLc(c || null, tipoLc) };
-  abrirModal(`<h3 style="margin-top:0">Consulta Serasa — financeiro</h3>
-    <div class="dica" style="margin-top:-6px">E-mail interno com os dados da empresa e a simulação de valores da proposta ${esc(p.numero || "(sem número)")}. O envio é sempre feito por você, no Outlook.</div>
-    <div class="grid g4" style="margin-top:10px">
-      <div class="span2"><label>Para (e-mail da Aline)</label><input id="se-para" value="${esc(cfg.para)}" placeholder="aline...@..." inputmode="email"></div>
-      <div class="span2"><label>Cc</label><input id="se-cc" value="${esc(cfg.cc)}"></div>
-      <div class="span2"><label>Razão Social</label><input id="se-razao_social"></div>
-      <div><label>CNPJ</label><input id="se-cnpj"></div>
-      <div><label>Base</label><input id="se-base"></div>
-      <div><label>Cidade</label><input id="se-cidade"></div>
-      <div><label>Estado</label><input id="se-uf" maxlength="2"></div>
-      <div class="span2"><label>Negociação</label><input id="se-negociacao" list="dlSeNeg"><datalist id="dlSeNeg">${[...lcCfg().novas.negociacoes, ...lcCfg().renovacao.negociacoes].map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>
-    </div>
-    <div class="card-mini" style="margin-top:12px;max-height:46vh;overflow:auto"><b id="seAssunto"></b><div id="sePrev" style="margin-top:8px"></div></div>
-    <div class="rodape" style="flex-wrap:wrap;gap:8px">
-      <button class="btn" onclick="fecharModal()">Fechar</button>
-      <button class="btn" id="seCopiar">Copiar e-mail</button>
-      <button class="btn" id="seTexto" title="Abre com o corpo em texto simples (tabela sem formatação)">Abrir no Outlook (só texto)</button>
-      <button class="btn pri" id="seOutlook" title="Abre o Outlook com destinatário e assunto; o corpo com a tabela fica copiado — clique no corpo e Ctrl+V">Abrir no Outlook + colar formatado</button>
-    </div>`);
-  $("#modal").style.maxWidth = "900px";
-  for (const [k, v] of Object.entries(ini)) $("#se-" + k).value = v;
-  const valores = () => ({ saudacao: saudacao(), ...Object.fromEntries(Object.keys(ini).map(k => [k, $("#se-" + k).value.trim()])) });
-  const montar = () => { const v = valores(); return { assunto: preencherLc(cfg.assunto, v), corpo: preencherLc(cfg.corpo, { ...v, tabelas: "{tabelas}" }) }; };
-  const prev = () => { const m = montar(); $("#seAssunto").textContent = "Assunto: " + m.assunto; $("#sePrev").innerHTML = htmlCorpoComTabelas(m.corpo, p); };
-  $$("#modal [id^=se-]").forEach(el => el.addEventListener("input", prev)); prev();
-  const pronto = async () => {
-    const para = $("#se-para").value.trim(), cc = $("#se-cc").value.trim();
-    if (!/@/.test(para)) { toast("Informe o e-mail da Aline (fica salvo para as próximas).", true); $("#se-para").focus(); return null; }
-    if (para !== cfg.para || cc !== cfg.cc) await tentar(async () => { db.emailSerasa = { ...(db.emailSerasa || {}), para, cc }; await gravarConfig("email_serasa", db.emailSerasa); });
-    return { para, cc, ...montar() };
-  };
-  const textoPuro = m => corpoLcTexto(m.corpo).replace("{tabelas}", textoTabelasProposta(p));
-  $("#seOutlook").onclick = async () => { const m = await pronto(); if (!m) return; const ok = await copiarHtml(htmlCorpoComTabelas(m.corpo, p), textoPuro(m)); location.href = mailtoLc(m.para, m.cc, m.assunto, ""); toast(ok ? "Outlook aberto. Clique no corpo do e-mail e cole (Ctrl+V) — a tabela já está formatada." : "Outlook aberto. O texto foi copiado sem formatação — cole com Ctrl+V."); };
-  $("#seTexto").onclick = async () => { const m = await pronto(); if (!m) return; location.href = mailtoLc(m.para, m.cc, m.assunto, textoPuro(m)); toast("E-mail aberto no Outlook — revise e envie."); };
-  $("#seCopiar").onclick = async () => { const m = montar(); const ok = await copiarHtml(htmlCorpoComTabelas(m.corpo, p), textoPuro(m)); toast(ok ? "E-mail copiado (formatado)." : "E-mail copiado como texto."); };
-}
-function renderConfigSerasa() { const s = serasaCfg(); if (!$("#seCfgPara")) return; $("#seCfgPara").value = s.para; $("#seCfgCc").value = s.cc; $("#seCfgAssunto").value = s.assunto; $("#seCfgCorpo").value = s.corpo; }
-function ligarConfigSerasa() {
-  $("#seCfgSalvar").addEventListener("click", () => tentar(async () => {
-    const v = { para: $("#seCfgPara").value.trim(), cc: $("#seCfgCc").value.trim(), assunto: $("#seCfgAssunto").value, corpo: $("#seCfgCorpo").value };
-    await gravarConfig("email_serasa", v); db.emailSerasa = v; toast("Modelo de e-mail Serasa salvo.");
-  }));
-  $("#seCfgPadrao").addEventListener("click", () => { if (!confirm("Voltar o modelo Serasa ao padrão (mantém o e-mail da Aline)?")) return; db.emailSerasa = { para: $("#seCfgPara").value.trim(), cc: $("#seCfgCc").value.trim() }; renderConfigSerasa(); toast("Padrão restaurado na tela — clique em Salvar para gravar."); });
-}
-function renderConfigLc() {
-  const cfg = lcCfg(); if (!$("#lcCfgPara")) return;
-  $("#lcCfgPara").value = cfg.para; $("#lcCfgCc").value = cfg.cc; $("#lcCfgBase").value = cfg.base;
-  for (const t of ["novas", "renovacao"]) { $(`#lcCfg-${t}-assunto`).value = cfg[t].assunto; $(`#lcCfg-${t}-corpo`).value = cfg[t].corpo; $(`#lcCfg-${t}-neg`).value = cfg[t].negociacoes.join("\n"); $(`#lcCfg-${t}-prio`).checked = !!cfg[t].prioridade; }
-}
-function ligarConfigLc() {
-  $("#lcCfgSalvar").addEventListener("click", () => tentar(async () => {
-    const v = { para: $("#lcCfgPara").value.trim(), cc: $("#lcCfgCc").value.trim(), base: $("#lcCfgBase").value.trim() };
-    for (const t of ["novas", "renovacao"]) v[t] = { assunto: $(`#lcCfg-${t}-assunto`).value, corpo: $(`#lcCfg-${t}-corpo`).value, negociacoes: $(`#lcCfg-${t}-neg`).value.split("\n").map(s => s.trim()).filter(Boolean), prioridade: $(`#lcCfg-${t}-prio`).checked };
-    await gravarConfig("email_lc", v); db.emailLc = v; toast("Modelos de e-mail LC salvos.");
-  }));
-  $("#lcCfgPadrao").addEventListener("click", () => { if (!confirm("Voltar os modelos de e-mail LC ao padrão original?")) return; db.emailLc = null; renderConfigLc(); toast("Padrão restaurado na tela — clique em Salvar modelos para gravar."); });
-}
-
 /* ============================ configurações ============================ */
 function renderConfig() {
-  try { renderConfigLc(); renderConfigSerasa(); } catch (e) { console.warn(e); }
   for (const el of $$("[data-cfg]")) { const v = db.config[el.dataset.cfg]; if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; }
   $("#modeloInfo").innerHTML = db.modelo ? `<span style="color:var(--ok)">●</span> Modelo carregado: <b>${esc(db.modeloInfo.nome)}</b>${db.modeloInfo.em ? " (enviado em " + new Date(db.modeloInfo.em).toLocaleString("pt-BR") + ")" : ""}.`
     : `<span style="color:var(--erro)">●</span> Nenhum modelo carregado. Clique em <b>Carregar modelo</b> e escolha o arquivo <code>modelo-v2.docx</code> (pasta <code>gerador-atual</code> no OneDrive).`;
@@ -1964,7 +1797,6 @@ function ligarConfig() {
     } catch (er) { const det = er.properties && er.properties.errors ? er.properties.errors.map(x => x.properties && x.properties.explanation).join("; ") : er.message; toast("Modelo com problema: " + det, true); }
     finally { carregando(false); e.target.value = ""; }
   });
-  ligarConfigLc(); ligarConfigSerasa();
   $("#btnRecarregar").addEventListener("click", () => tentar(async () => { await carregarTudo(); renderTudo(); toast("Dados recarregados."); }));
   $("#btnBackup").addEventListener("click", () => {
     const { modelo, ...resto } = db;
@@ -1999,7 +1831,7 @@ function renderDatalists() {
   $("#dlGrupos").innerHTML = db.grupos.map(g => `<option value="${esc(g)}">`).join("");
 }
 function renderTudo() {
-  for (const f of [renderDatalists, preencherFiltrosCli, renderAgenda, renderProposta, renderListaProp, renderRenovacoes, renderListaCli, renderListaProd, renderListaDesc, renderConfig]) {
+  for (const f of [renderDatalists, preencherFiltrosCli, renderAgenda, renderProposta, renderListaProp, renderRenovacoes, renderListaCli, renderListaProd, renderListaDesc, renderConfig, renderEmails]) {
     try { f(); } catch (e) {
       console.error(f.name, e);
       if (f === renderProposta) { cur = novaProposta(); salvarRascunho(); try { renderProposta(); } catch { } mostrarErro("O rascunho da proposta em edição estava inválido e foi descartado (as propostas salvas não foram afetadas).", e); }
@@ -2027,15 +1859,10 @@ async function iniciarApp(sessao) {
   try { cur = JSON.parse(localStorage.getItem(LS_RASCUNHO) || "null"); } catch { cur = null; }
   if (!cur || !cur.cliente || !Array.isArray(cur.tabelas)) cur = novaProposta();
   $$("#nav button").forEach(b => b.addEventListener("click", () => irAba(b.dataset.aba)));
-  for (const lig of [ligarAgenda, ligarProposta, ligarListaProp, ligarRenovacoes, ligarClientes, ligarProdutos, ligarDescritivos, ligarConfig]) { try { lig(); } catch (e) { console.error(e); mostrarErro("Erro ao preparar a tela (" + lig.name + ")", e); } }
+  for (const lig of [ligarAgenda, ligarProposta, ligarListaProp, ligarRenovacoes, ligarClientes, ligarProdutos, ligarDescritivos, ligarConfig, ligarEmails]) { try { lig(); } catch (e) { console.error(e); mostrarErro("Erro ao preparar a tela (" + lig.name + ")", e); } }
   $("#btnGerar").addEventListener("click", gerarDocx);
   $("#btnSalvarProp").addEventListener("click", () => salvarProposta(false));
-  $("#btnSerasaProp").addEventListener("click", () => modalConsultaSerasa(cur));
-  $("#btnLcProp").addEventListener("click", () => {
-    const c = cur.cliente.id && cliPorId(cur.cliente.id), tipo = /renova|vencid/i.test(cur.origem || "") ? "renovacao" : "novas";
-    if (c) return modalConsultaLc(c, tipo);
-    modalConsultaLc(null, tipo); if (soDig(cur.cliente.cnpj).length === 14) { $("#lcBusca").value = cur.cliente.cnpj; $("#lcBuscar").click(); }
-  });
+  $("#btnEmailProp").addEventListener("click", () => emailDaPropostaAtual());
   $("#btnExcluirProp").addEventListener("click", () => excluirPropostas([cur.id]));
   $("#btnNovaProp").addEventListener("click", () => { if (!confirm("Começar uma proposta nova? (salve antes se quiser manter a atual)")) return; cur = novaProposta(); salvarRascunho(); renderProposta(); });
   renderTudo();
